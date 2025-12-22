@@ -35,7 +35,7 @@ accel_buffer = []
 gyro_buffer = []
 BUFFER_SIZE = 1000
 CSV_FILENAME = 'emg_features.csv'
-IMU_FILENAME = 'emg_features_simulated.csv'
+IMU_FILE = 'emg_features_simulated.csv'
 
 # Create CSV file with header
 with open(CSV_FILENAME, mode='w', newline='') as file:
@@ -149,36 +149,44 @@ gyro_second_buffer = []
 try:
     while True:
         # Simulate reading from serial
-        values = generate_fake_data()
+        line = ser.readline().decode("utf-8").strip()
+        if not line:
+            continue
+        try:
+            values = [float(v) for v in line.split(",")]
+            #Safety check for correct number of values
+            if len(values) != 8:
+                continue
         
         # Extract accelerometer and gyroscope values
-        ax, ay, az = values[2:5]
-        gx, gy, gz = values[5:8]
+            ax, ay, az = values[2:5]
+            gx, gy, gz = values[5:8]
         
         # Add to 1-second buffers
-        accel_second_buffer.append([ax, ay, az])
-        gyro_second_buffer.append([gx, gy, gz])
+            accel_second_buffer.append([ax, ay, az])
+            gyro_second_buffer.append([gx, gy, gz])
         
         
         # Process every second
-        if len(accel_second_buffer) >= ACCEL_BUFFER_SIZE and len(gyro_second_buffer) >= GYRO_BUFFER_SIZE:
-            accel_avg = np.mean(np.array(accel_second_buffer), axis=0)
-            gyro_avg = np.mean(np.array(gyro_second_buffer), axis=0)
-            avg_acceleration = np.sqrt(accel_avg[0]**2 + accel_avg[1]**2 + accel_avg[2]**2)
-            avg_gyroscope = np.sqrt(gyro_avg[0]**2 + gyro_avg[1]**2 + gyro_avg[2]**2)
+            if len(accel_second_buffer) >= ACCEL_BUFFER_SIZE and len(gyro_second_buffer) >= GYRO_BUFFER_SIZE:
+                accel_avg = np.mean(np.array(accel_second_buffer), axis=0)
+                gyro_avg = np.mean(np.array(gyro_second_buffer), axis=0)
+                avg_acceleration = np.sqrt(accel_avg[0]**2 + accel_avg[1]**2 + accel_avg[2]**2)
+                avg_gyroscope = np.sqrt(gyro_avg[0]**2 + gyro_avg[1]**2 + gyro_avg[2]**2)
 
 
-            with open(IMU_FILE, mode='a', newline='') as file:
-                writer = csv.writer(file)
-                writer.writerow([avg_acceleration, avg_gyroscope])
+                with open(IMU_FILE, mode='a', newline='') as file:
+                    writer = csv.writer(file)
+                    writer.writerow([avg_acceleration, avg_gyroscope])
 
             # Reset both buffer
-            accel_second_buffer.clear()
-            gyro_second_buffer.clear()
+                accel_second_buffer.clear()
+                gyro_second_buffer.clear()
         
         # Short delay to simulate 1200 Hz sampling rate
-        time.sleep(1/1200)
-
+            time.sleep(1/1200)
+        except ValueError:
+            continue  # skip bad lines
 except KeyboardInterrupt:
     print("Accelerometer & Gyroscope processing stopped.")
 
@@ -191,22 +199,31 @@ temp_buffer = []
 try:
     while True:
         # Simulate reading from serial
-        values = generate_fake_data()
+        line = ser.readline().decode("utf-8").strip()
+        if not line:
+            continue
+        try:
+            values = [float(v) for v in line.split(",")]
+            #Safety check for correct number of values
+            if len(values) != 8:
+                continue
         
-        temp_c = values[0]
-        temp_buffer.append(temp_c)
+            temp_c = values[0]
+            temp_buffer.append(temp_c)
         
         # Process every 5 seconds
-        if len(temp_buffer) >= 5000:  # 5000 samples at 1000 Hz = 5 seconds
-            temp_avg = np.mean(temp_buffer)
-            with open('temperature_analysis.csv', mode='a', newline='') as file:
-                writer = csv.writer(file)
-                writer.writerow([temp_avg])
+            if len(temp_buffer) >= 5000:  # 5000 samples at 1000 Hz = 5 seconds
+                temp_avg = np.mean(temp_buffer)
+                with open('temperature_analysis.csv', mode='a', newline='') as file:
+                    writer = csv.writer(file)
+                    writer.writerow([temp_avg])
             
-            temp_buffer.clear()  # reset buffer
+                temp_buffer.clear()  # reset buffer
         
         # Short delay to simulate 1000 Hz sampling rate
-        time.sleep(1/1000)
+            time.sleep(1/1000)
+        except ValueError:
+            continue  # skip bad lines
 except KeyboardInterrupt:
     print("Temperature analysis stopped.")
 

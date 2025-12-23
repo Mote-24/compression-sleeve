@@ -1,12 +1,14 @@
 # ===============================
 # 1. Imports
 # ===============================
+from fileinput import filename
 import time
 import math
 import csv
 import numpy as np
 import random
 import pandas as pd
+import os
 
 # ===============================
 # 2. Data Storage
@@ -17,14 +19,17 @@ emg_buffer = []
 analysis_buffer = []
 accel_buffer = []  
 gyro_buffer = []
+temp_buffer = []
+second_buffer = []
+third_buffer = []
 BUFFER_SIZE = 1000
-CSV_FILENAME = 'emg_features_simulated.csv'
+CSV_FILENAME = 'baseline_values.csv'
 IMU_FILE = 'imu_data_simulated.csv'
 
 # Create CSV file with header
 with open(CSV_FILENAME, mode='w', newline='') as file:
     writer = csv.writer(file)
-    writer.writerow(["timestamp", "rms", "peak"])
+    writer.writerow(["temp_c", "rms", "peak"])
 
 # Function to calculate RMS and Peak
 def calculate_features(buffer):
@@ -58,11 +63,14 @@ def generate_fake_data():
 # ===============================
 # 4. Main loop (simulated)
 # ===============================
+line_count = 0
 try:
     while True:
         # Simulate reading from serial
         values = generate_fake_data()
 
+        temp_c = values[0]
+        temp_buffer.append(temp_c)
 
         emg_values = values[1]  # EMG is 2nd value in simulated list
         emg_buffer.append(emg_values)
@@ -81,20 +89,26 @@ try:
 
         if len(emg_buffer) >= BUFFER_SIZE:
             rms, peak = calculate_features(emg_buffer)
-            timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
+            #timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
+
+        if len(temp_buffer) >= BUFFER_SIZE:  # 5000 samples at 1000 Hz = 5 seconds
+            temp_avg = np.mean(temp_buffer)
 
             # Append to CSV
             with open(CSV_FILENAME, mode='a', newline='') as file:
                 writer = csv.writer(file)
-                writer.writerow([timestamp, rms, peak])
+                writer.writerow([temp_avg, rms, peak])
+                line_count += 1
             #analysis_buffer = emg_buffer.copy()  # store for later analysis
             emg_buffer.clear()  # reset buffer
-            
+            temp_buffer.clear()  # reset buffer
         # Wait a short time to simulate serial data rate
         time.sleep(0.001)  # 1000 Hz
-
+        if line_count >= 20:
+            break  # Exit loop after collecting enough data
 except KeyboardInterrupt:
     print("Data collection simulation stopped.")
+
 
 # Step 5: Analyze the EMG values:
 while True:
@@ -106,16 +120,50 @@ while True:
                 # Calculate the mean of the entire column or a specific range
                 rms_values = df['rms'].tolist()
                 emg_baseline = np.mean(rms_values)
+                temp_values = df['temp_c'].tolist()
+                temp_baseline = np.mean(temp_values)
                 break  # Exit the loop once calculated
-            
         except FileNotFoundError:
             print("Waiting for file...")
-        except KeyboardInterrupt:
-            print("EMG analysis interrupted.")
-            break
 threshold = emg_baseline * 1.35
-print(emg_baseline)
+print(f"emg_baseline: {emg_baseline}")
+print(f"temp_baseline: {temp_baseline}")
 print(f"Threshold set at: {threshold}")
+
+with open('emg_temp_features.csv', mode='w', newline='') as file:
+        writer = csv.writer(file)
+        writer.writerow(["temp_avg", "rms", "peak"])
+
+try:
+    while True:
+        values = generate_fake_data()  
+        emg_value = values[1]
+        temp_c = values[0]
+
+        second_buffer.append(emg_value)
+        third_buffer.append(temp_c)
+
+        #if len(second_buffer) >= BUFFER_SIZE:
+        #    second_buffer.pop(0) 
+        #if len(third_buffer) >= BUFFER_SIZE:
+        #    third_buffer.pop(0)
+        
+        if len(second_buffer) >= BUFFER_SIZE and len(third_buffer) >= BUFFER_SIZE:
+            rms, peak = calculate_features(second_buffer)
+            temp_avg = calculate_temperature_features(third_buffer)
+            with open('emg_temp_features.csv', mode='a', newline='') as file:
+                writer = csv.writer(file)
+                writer.writerow([temp_avg, rms, peak])
+                file.flush()
+                os.fsync(file.fileno())  # flush OS buffer
+
+            second_buffer.clear()
+            third_buffer.clear()
+        time.sleep(0.001)  # 1000 Hz
+except KeyboardInterrupt:
+    with open('emg_temp_features.csv', 'w', newline='') as file:
+        pass
+    print("EMG and Temperature feature logging stopped.")
 
 analysis_array = np.array(analysis_buffer)
 
@@ -200,52 +248,3 @@ mean_acceleration = np.mean(avg_acceleration)
 mean_gyroscope = np.mean(avg_gyroscope)
 print(f"Mean Acceleration: {mean_acceleration}")
 print(f"Mean Gyroscope: {mean_gyroscope}")
-
-### Temperature Analysis ###
-with open ('temperature_analysis.csv', mode='w', newline='') as file:
-        writer = csv.writer(file)
-        writer.writerow(["avg_temperature"])
-
-temp_buffer = []
-try:
-    while True:
-        # Simulate reading from serial
-        values = generate_fake_data()
-        
-        temp_c = values[0]
-        temp_buffer.append(temp_c)
-        
-        # Process every 5 seconds
-        if len(temp_buffer) >= 5000:  # 5000 samples at 1000 Hz = 5 seconds
-            temp_avg = np.mean(temp_buffer)
-            with open('temperature_analysis.csv', mode='a', newline='') as file:
-                writer = csv.writer(file)
-                writer.writerow([temp_avg])
-            
-            temp_buffer.clear()  # reset buffer
-        
-        # Short delay to simulate 1000 Hz sampling rate
-        time.sleep(1/1000)
-except KeyboardInterrupt:
-    print("Temperature analysis stopped.")
-
-TEMP_FILENAME = 'temperature_analysis.csv'
-
-while True:
-    try:
-            # Load data (only if file exists)
-            df = pd.read_csv(TEMP_FILENAME)
-            if len(df) >= 6:
-           #     # Assuming 'rms_column' is the name of your data column
-                # Calculate the mean of the entire column or a specific range
-                temp_values = df['avg_temperature'].tolist()
-                temp_baseline = np.mean(temp_values)
-                break  # Exit the loop once calculated
-    except FileNotFoundError:
-            print("Waiting for temperature file...")
-    except KeyboardInterrupt:
-            print("Temperature analysis interrupted.")
-            break
-
-temp_threshold = temp_baseline * 1.10
-print(f"Temperature baseline: {temp_baseline}")

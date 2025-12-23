@@ -22,7 +22,9 @@ gyro_buffer = []
 temp_buffer = []
 second_buffer = []
 third_buffer = []
-BUFFER_SIZE = 1000
+accel_second_buffer = []
+gyro_second_buffer = []
+BUFFER_SIZE = 1200
 CSV_FILENAME = 'baseline_values.csv'
 IMU_FILE = 'imu_data_simulated.csv'
 
@@ -132,7 +134,7 @@ print(f"Threshold set at: {threshold}")
 
 with open('emg_temp_features.csv', mode='w', newline='') as file:
         writer = csv.writer(file)
-        writer.writerow(["temp_avg", "rms", "peak"])
+        writer.writerow(["temp_avg", "rms", "peak", "avg_acceleration", "avg_gyroscope"])
 
 try:
     while True:
@@ -140,26 +142,37 @@ try:
         emg_value = values[1]
         temp_c = values[0]
 
+        ax, ay, az = values[2:5]
+        gx, gy, gz = values[5:8]
+        
         second_buffer.append(emg_value)
         third_buffer.append(temp_c)
+
+        # Add to 1-second buffers
+        accel_second_buffer.append([ax, ay, az])
+        gyro_second_buffer.append([gx, gy, gz])
 
         #if len(second_buffer) >= BUFFER_SIZE:
         #    second_buffer.pop(0) 
         #if len(third_buffer) >= BUFFER_SIZE:
         #    third_buffer.pop(0)
         
-        if len(second_buffer) >= BUFFER_SIZE and len(third_buffer) >= BUFFER_SIZE:
+        if len(second_buffer) >= BUFFER_SIZE and len(third_buffer) >= BUFFER_SIZE and len(accel_second_buffer) >= BUFFER_SIZE and len(gyro_second_buffer) >= BUFFER_SIZE:
             rms, peak = calculate_features(second_buffer)
             temp_avg = calculate_temperature_features(third_buffer)
+            accel_avg = np.mean(np.array(accel_second_buffer), axis=0)
+            gyro_avg = np.mean(np.array(gyro_second_buffer), axis=0)
+            avg_acceleration = np.sqrt(accel_avg[0]**2 + accel_avg[1]**2 + accel_avg[2]**2)
+            avg_gyroscope = np.sqrt(gyro_avg[0]**2 + gyro_avg[1]**2 + gyro_avg[2]**2)
             with open('emg_temp_features.csv', mode='a', newline='') as file:
                 writer = csv.writer(file)
-                writer.writerow([temp_avg, rms, peak])
+                writer.writerow([temp_avg, rms, peak, avg_acceleration, avg_gyroscope])
                 file.flush()
                 os.fsync(file.fileno())  # flush OS buffer
 
             second_buffer.clear()
             third_buffer.clear()
-        time.sleep(0.001)  # 1000 Hz
+        time.sleep(1/1200)  # 1200 Hz
 except KeyboardInterrupt:
     with open('emg_temp_features.csv', 'w', newline='') as file:
         pass
@@ -192,58 +205,7 @@ if len(muscle_firing_times) > 0:
     print(f"Average muscle firing time: {average_firing_time:.3f} s")
 else:
     print("No muscle firings detected")
-
-# ===============================
-# Accelerometer & Gyroscope Analysis
-# ===============================
-
-ACCEL_BUFFER_SIZE = 1200  # 1200 samples = 1 second
-GYRO_BUFFER_SIZE = 1200
-
-with open(IMU_FILE, mode='w', newline='') as file:
-        writer = csv.writer(file)
-        writer.writerow(["avg_acceleration", "avg_gyroscope"])
-
-# Buffers for one-second processing
-accel_second_buffer = []
-gyro_second_buffer = []
-
-try:
-    while True:
-        # Simulate reading from serial
-        values = generate_fake_data()
-        
-        # Extract accelerometer and gyroscope values
-        ax, ay, az = values[2:5]
-        gx, gy, gz = values[5:8]
-        
-        # Add to 1-second buffers
-        accel_second_buffer.append([ax, ay, az])
-        gyro_second_buffer.append([gx, gy, gz])
-        
-        
-        # Process every second
-        if len(accel_second_buffer) >= ACCEL_BUFFER_SIZE and len(gyro_second_buffer) >= GYRO_BUFFER_SIZE:
-            accel_avg = np.mean(np.array(accel_second_buffer), axis=0)
-            gyro_avg = np.mean(np.array(gyro_second_buffer), axis=0)
-            avg_acceleration = np.sqrt(accel_avg[0]**2 + accel_avg[1]**2 + accel_avg[2]**2)
-            avg_gyroscope = np.sqrt(gyro_avg[0]**2 + gyro_avg[1]**2 + gyro_avg[2]**2)
-
-
-            with open(IMU_FILE, mode='a', newline='') as file:
-                writer = csv.writer(file)
-                writer.writerow([avg_acceleration, avg_gyroscope])
-
-            # Reset both buffer
-            accel_second_buffer.clear()
-            gyro_second_buffer.clear()
-        
-        # Short delay to simulate 1200 Hz sampling rate
-        time.sleep(1/1200)
-
-except KeyboardInterrupt:
-    print("Accelerometer & Gyroscope processing stopped.")
-
+    
 mean_acceleration = np.mean(avg_acceleration) 
 mean_gyroscope = np.mean(avg_gyroscope)
 print(f"Mean Acceleration: {mean_acceleration}")

@@ -196,6 +196,11 @@ try:
 except KeyboardInterrupt:
     print("Accelerometer & Gyroscope processing stopped.")
 
+mean_acceleration = np.mean(avg_acceleration) 
+mean_gyroscope = np.mean(avg_gyroscope)
+print(f"Mean Acceleration: {mean_acceleration}")
+print(f"Mean Gyroscope: {mean_gyroscope}")
+
 ### Temperature Analysis ###
 with open ('temperature_analysis.csv', mode='w', newline='') as file:
         writer = csv.writer(file)

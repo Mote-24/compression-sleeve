@@ -105,7 +105,7 @@ try:
             emg_buffer.clear()  # reset buffer
             temp_buffer.clear()  # reset buffer
         # Wait a short time to simulate serial data rate
-        time.sleep(0.001)  # 1000 Hz
+        time.sleep(1/1200)  # 1200 Hz
         if line_count >= 20:
             break  # Exit loop after collecting enough data
 except KeyboardInterrupt:
@@ -210,3 +210,127 @@ mean_acceleration = np.mean(avg_acceleration)
 mean_gyroscope = np.mean(avg_gyroscope)
 print(f"Mean Acceleration: {mean_acceleration}")
 print(f"Mean Gyroscope: {mean_gyroscope}")
+
+#### Mini Score and Total Score Code ###
+#
+# Helper #
+#
+def clamp(x, low=0, high=100):
+    return max(low, min(high, x))
+
+# 
+# EMG Risk Score
+# 
+def emg_risk_score(rms, emg_baseline):
+    ratio = rms / emg_baseline
+
+    if ratio <= 1.0:
+        score = 10 * ratio
+    elif ratio <= 1.35:
+        score = 30 + (ratio - 1.0) * 100
+    else:
+        score = 70 + (ratio - 1.35) * 200
+
+    return clamp(score)
+
+
+# 
+# Temperature Risk Score
+# 
+def temperature_risk_score(temp_avg, temp_baseline):
+    delta = temp_avg - temp_baseline
+
+    if delta <= 0.5:
+        score = delta * 10
+    elif delta <= 2.0:
+        score = 10 + (delta - 0.5) * 25
+    else:
+        score = 50 + (delta - 2.0) * 20
+
+    return clamp(score)
+
+
+#
+#Accelerometer Risk Score
+#
+def accel_risk_score(avg_acceleration):
+    """
+    avg_acceleration: in Gs
+    Score mapping (example):
+        < 0.5 G -> minimal risk
+        0.5 - 2 G -> moderate
+        >2 G -> higher risk
+    """
+    if avg_acceleration < 0.5:
+        score = avg_acceleration * 20      # scale 0-10
+    elif avg_acceleration < 2.0:
+        score = 10 + (avg_acceleration - 0.5) * 20  # scale 10-40
+    else:
+        score = 40 + (avg_acceleration - 2.0) * 20  # scale 40-100
+
+    return clamp(score)  # clamp 0-100
+
+
+# 
+# Gyroscope Risk Score
+# 
+def gyro_risk_score(avg_gyroscope):
+    if avg_gyroscope < 100:
+        score = avg_gyroscope * 0.1
+    elif avg_gyroscope < 500:
+        score = 10 + (avg_gyroscope - 100) * 0.1
+    else:
+        score = 50 + (avg_gyroscope - 500) * 0.05
+
+    return clamp(score)
+
+
+# 
+# Final Total Risk Score
+# 
+def total_risk_score(emg_score, temp_score, accel_score, gyro_score):
+    return clamp(
+        0.4 * emg_score +
+        0.2 * temp_score +
+        0.2 * accel_score +
+        0.2 * gyro_score
+    )
+
+
+# 
+# Risk Label
+# 
+def risk_label(score):
+    if score < 30:
+        return "LOW"
+    elif score < 60:
+        return "MODERATE"
+    else:
+        return "HIGH"
+
+
+# ===============================
+# USE AFTER FEATURE CALCULATION
+# ===============================
+# Requires:
+# rms, temp_avg, avg_acceleration, avg_gyroscope
+# emg_baseline, temp_baseline
+
+emg_score = emg_risk_score(rms, emg_baseline)
+temp_score = temperature_risk_score(temp_avg, temp_baseline)
+accel_score = accel_risk_score(avg_acceleration)
+gyro_score = gyro_risk_score(avg_gyroscope)
+
+final_risk = total_risk_score(
+    emg_score,
+    temp_score,
+    accel_score,
+    gyro_score
+)
+
+print(f"EMG Risk: {emg_score:.1f}")
+print(f"Temp Risk: {temp_score:.1f}")
+print(f"Accel Risk: {accel_score:.1f}")
+print(f"Gyro Risk: {gyro_score:.1f}")
+print(f"TOTAL RISK SCORE: {final_risk:.1f}")
+print("RISK LEVEL:", risk_label(final_risk))

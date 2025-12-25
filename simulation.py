@@ -156,6 +156,10 @@ try:
         # Add to 1-second buffers
         accel_second_buffer.append([ax, ay, az])
         gyro_second_buffer.append([gx, gy, gz])
+
+        analysis_buffer.append(emg_value)     # for analysis
+        if len(analysis_buffer) > BUFFER_SIZE:
+            analysis_buffer.pop(0)
         
         if len(second_buffer) >= BUFFER_SIZE and len(third_buffer) >= BUFFER_SIZE and len(accel_second_buffer) >= BUFFER_SIZE and len(gyro_second_buffer) >= BUFFER_SIZE:
             rms, peak = calculate_features(second_buffer)
@@ -202,7 +206,8 @@ def calc_muscle_firing():
 
 # Convert indices to time in seconds (assuming 1000 Hz sampling rate)
     global muscle_firing_times
-    muscle_firing_times = [idx / 1000 for idx in muscle_firings]
+    muscle_firing_times = [idx / 1200 for idx in muscle_firings]
+    return muscle_firing_times
 
 calc_muscle_firing()
 # Calculate average firing time
@@ -258,15 +263,20 @@ with open('muscle_firing_times.csv', mode='w', newline='') as file:
         writer = csv.writer(file)
         writer.writerow(["muscle_firing"])
 
-calc_muscle_firing()
 
-try: 
+try:
     while True:
-        with open('muscle_firing_times.csv', mode='a', newline='') as file:
-            writer = csv.writer(file)
-            writer.writerow([muscle_firing_times])
+        muscle_firing_values = calc_muscle_firing()
+        if len(muscle_firing_values) > 0: 
+            with open('muscle_firing_times.csv', mode='a', newline='') as file:
+                writer = csv.writer(file)
+                for t in muscle_firing_values:
+                    writer.writerow([t])
+            
+        time.sleep(1/100)
 except KeyboardInterrupt:
-    print("good job")
+    #with open('muscle_firing_times.csv', 'w', newline='') as file:
+        print("good job")
 #### Mini Score and Total Score Code ###
 #
 # Helper #

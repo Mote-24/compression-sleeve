@@ -24,6 +24,10 @@ second_buffer = []
 third_buffer = []
 accel_second_buffer = []
 gyro_second_buffer = []
+accel_third_buffer = []
+gyro_third_buffer = []
+fourth_buffer = []
+fifth_buffer = []
 BUFFER_SIZE = 1200
 CSV_FILENAME = 'baseline_values.csv'
 IMU_FILE = 'imu_data_simulated.csv'
@@ -136,6 +140,7 @@ with open('emg_temp_features.csv', mode='w', newline='') as file:
         writer = csv.writer(file)
         writer.writerow(["temp_avg", "rms", "peak", "avg_acceleration", "avg_gyroscope"])
 
+second_line_count = 0
 try:
     while True:
         values = generate_fake_data()  
@@ -151,11 +156,6 @@ try:
         # Add to 1-second buffers
         accel_second_buffer.append([ax, ay, az])
         gyro_second_buffer.append([gx, gy, gz])
-
-        #if len(second_buffer) >= BUFFER_SIZE:
-        #    second_buffer.pop(0) 
-        #if len(third_buffer) >= BUFFER_SIZE:
-        #    third_buffer.pop(0)
         
         if len(second_buffer) >= BUFFER_SIZE and len(third_buffer) >= BUFFER_SIZE and len(accel_second_buffer) >= BUFFER_SIZE and len(gyro_second_buffer) >= BUFFER_SIZE:
             rms, peak = calculate_features(second_buffer)
@@ -167,15 +167,18 @@ try:
             with open('emg_temp_features.csv', mode='a', newline='') as file:
                 writer = csv.writer(file)
                 writer.writerow([temp_avg, rms, peak, avg_acceleration, avg_gyroscope])
+                second_line_count += 1
                 file.flush()
                 os.fsync(file.fileno())  # flush OS buffer
 
             second_buffer.clear()
             third_buffer.clear()
+            accel_second_buffer.clear()
+            gyro_second_buffer.clear()
         time.sleep(1/1200)  # 1200 Hz
+        if second_line_count >= 20:
+            break
 except KeyboardInterrupt:
-    with open('emg_temp_features.csv', 'w', newline='') as file:
-        pass
     print("EMG and Temperature feature logging stopped.")
 
 analysis_array = np.array(analysis_buffer)
@@ -200,17 +203,54 @@ if len(crossing_indices) > 0:
 muscle_firing_times = [idx / 1000 for idx in muscle_firings]
 
 # Calculate average firing time
-if len(muscle_firing_times) > 0:
-    average_firing_time = np.mean(muscle_firing_times)
-    print(f"Average muscle firing time: {average_firing_time:.3f} s")
-else:
-    print("No muscle firings detected")
+
+while True:
+        dn = pd.read_csv('emg_temp_features.csv')
+        if len(dn) >= 20 and len(muscle_firing_times) > 0:
+            firing_time_baseline = np.mean(muscle_firing_times)
+            print(firing_time_baseline)
+            break
+try:
+    while True:
+        values = generate_fake_data()
+
+        emg_value = values[1]
+        temp_c = values[0]
+        ax, ay, az = values[2:5]
+        gx, gy, gz = values[5:8]
     
+        accel_third_buffer.append([ax, ay, az])
+        gyro_third_buffer.append([gx, gy, gz])
+        fourth_buffer.append(emg_value)
+        fifth_buffer.append(temp_c)
+    
+        if len(fourth_buffer) >= BUFFER_SIZE and len(fifth_buffer) >= BUFFER_SIZE and len(accel_third_buffer) >= BUFFER_SIZE and len(gyro_third_buffer) >= BUFFER_SIZE:
+            rms, peak = calculate_features(fourth_buffer)
+            temp_avg = calculate_temperature_features(fifth_buffer)
+            accel_avg = np.mean(np.array(accel_third_buffer), axis=0)
+            gyro_avg = np.mean(np.array(gyro_third_buffer), axis=0)
+            avg_acceleration = np.sqrt(accel_avg[0]**2 + accel_avg[1]**2 + accel_avg[2]**2)
+            avg_gyroscope = np.sqrt(gyro_avg[0]**2 + gyro_avg[1]**2 + gyro_avg[2]**2)
+
+            with open('emg_temp_features.csv', mode='a', newline='') as file:
+                writer = csv.writer(file)
+                writer.writerow([temp_avg, rms, peak, avg_acceleration, avg_gyroscope])
+                file.flush()
+                os.fsync(file.fileno())
+
+            fourth_buffer.clear()
+            fifth_buffer.clear()
+            accel_third_buffer.clear()
+            gyro_third_buffer.clear()
+        time.sleep(1/1200)
+except KeyboardInterrupt:
+    print("finshed")
+
 mean_acceleration = np.mean(avg_acceleration) 
 mean_gyroscope = np.mean(avg_gyroscope)
 print(f"Mean Acceleration: {mean_acceleration}")
 print(f"Mean Gyroscope: {mean_gyroscope}")
-
+####Calculate the real muscle firing scores in CSV####
 #### Mini Score and Total Score Code ###
 #
 # Helper #

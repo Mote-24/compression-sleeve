@@ -181,27 +181,30 @@ try:
 except KeyboardInterrupt:
     print("EMG and Temperature feature logging stopped.")
 
-analysis_array = np.array(analysis_buffer)
+def calc_muscle_firing():
+    analysis_array = np.array(analysis_buffer)
 
 # Detect crossings above threshold
-crossings = np.abs(analysis_array) >= threshold
+    crossings = np.abs(analysis_array) >= threshold
 
 # Find indices where crossings occur
-crossing_indices = np.where(crossings)[0]
+    crossing_indices = np.where(crossings)[0]
 
 # Group consecutive indices into single events
-muscle_firings = []
-if len(crossing_indices) > 0:
-    start = crossing_indices[0]
-    for i in range(1, len(crossing_indices)):
-        if crossing_indices[i] != crossing_indices[i-1] + 1:
-            muscle_firings.append(start)
-            start = crossing_indices[i]
-    muscle_firings.append(start)
+    muscle_firings = []
+    if len(crossing_indices) > 0:
+        start = crossing_indices[0]
+        for i in range(1, len(crossing_indices)):
+            if crossing_indices[i] != crossing_indices[i-1] + 1:
+                muscle_firings.append(start)
+                start = crossing_indices[i]
+        muscle_firings.append(start)
 
 # Convert indices to time in seconds (assuming 1000 Hz sampling rate)
-muscle_firing_times = [idx / 1000 for idx in muscle_firings]
+    global muscle_firing_times
+    muscle_firing_times = [idx / 1000 for idx in muscle_firings]
 
+calc_muscle_firing()
 # Calculate average firing time
 
 while True:
@@ -251,6 +254,19 @@ mean_gyroscope = np.mean(avg_gyroscope)
 print(f"Mean Acceleration: {mean_acceleration}")
 print(f"Mean Gyroscope: {mean_gyroscope}")
 ####Calculate the real muscle firing scores in CSV####
+with open('muscle_firing_times.csv', mode='w', newline='') as file:
+        writer = csv.writer(file)
+        writer.writerow(["muscle_firing"])
+
+calc_muscle_firing()
+
+try: 
+    while True:
+        with open('muscle_firing_times.csv', mode='a', newline='') as file:
+            writer = csv.writer(file)
+            writer.writerow([muscle_firing_times])
+except KeyboardInterrupt:
+    print("good job")
 #### Mini Score and Total Score Code ###
 #
 # Helper #

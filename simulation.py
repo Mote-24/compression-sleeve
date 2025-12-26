@@ -56,14 +56,14 @@ def generate_fake_data():
     Generates a fake line of data as if coming from ESP32:
     temp_c, emg, ax, ay, az, gx, gy, gz
     """
-    temp_c = 25 + random.uniform(-0.5, 0.5)           # small temp fluctuation
+    temp_c = 34 + random.uniform(-4, 4)           # small temp fluctuation
     emg = random.uniform(-1, 1) * 1000               # simulate EMG signal
-    ax = random.uniform(0, 16)
-    ay = random.uniform(0, 16)
-    az = random.uniform(0, 16)
-    gx = random.uniform(0, 2000)
-    gy = random.uniform(0, 2000)
-    gz = random.uniform(0, 2000)
+    ax = random.uniform(0, 8)
+    ay = random.uniform(0, 8)
+    az = random.uniform(0, 8)
+    gx = random.uniform(0, 500)
+    gy = random.uniform(0, 500)
+    gz = random.uniform(0, 500)
     return [temp_c, emg, ax, ay, az, gx, gy, gz]
 
 # ===============================
@@ -277,16 +277,19 @@ try:
 except KeyboardInterrupt:
     #with open('muscle_firing_times.csv', 'w', newline='') as file:
         print("good job")
+
 #### Mini Score and Total Score Code ###
-#
-# Helper #
-#
+
+# ------------------------------
+# Helper function to clamp values
+# ------------------------------
 def clamp(x, low=0, high=100):
     return max(low, min(high, x))
 
-# 
-# EMG Risk Score
-# 
+
+# ------------------------------
+# EMG Risk Score (RMS only)
+# ------------------------------
 def emg_risk_score(rms, emg_baseline):
     ratio = rms / emg_baseline
 
@@ -300,9 +303,40 @@ def emg_risk_score(rms, emg_baseline):
     return clamp(score)
 
 
-# 
+# ------------------------------
+# Muscle Firing Time Risk Score
+# ------------------------------
+def firing_time_risk_score(avg_firing_time, firing_time_baseline):
+    """
+    avg_firing_time: current average firing time (seconds)
+    firing_time_baseline: baseline average firing time (seconds)
+    """
+    ratio = avg_firing_time / firing_time_baseline
+
+    if ratio <= 1.0:
+        score = ratio * 15                 # 0–15
+    elif ratio <= 1.5:
+        score = 15 + (ratio - 1.0) * 60    # 15–45
+    else:
+        score = 45 + (ratio - 1.5) * 40    # 45–100
+
+    return clamp(score)
+
+
+# ------------------------------
+# Combined EMG Risk Score (RMS + Firing)
+# ------------------------------
+def combined_emg_risk_score(rms, emg_baseline, avg_firing_time, firing_time_baseline):
+    rms_score = emg_risk_score(rms, emg_baseline)
+    firing_score = firing_time_risk_score(avg_firing_time, firing_time_baseline)
+
+    # Weighted combination (60% RMS, 40% firing time)
+    return clamp(0.6 * rms_score + 0.4 * firing_score)
+
+
+# ------------------------------
 # Temperature Risk Score
-# 
+# ------------------------------
 def temperature_risk_score(temp_avg, temp_baseline):
     delta = temp_avg - temp_baseline
 
@@ -316,30 +350,23 @@ def temperature_risk_score(temp_avg, temp_baseline):
     return clamp(score)
 
 
-#
-#Accelerometer Risk Score
-#
+# ------------------------------
+# Accelerometer Risk Score
+# ------------------------------
 def accel_risk_score(avg_acceleration):
-    """
-    avg_acceleration: in Gs
-    Score mapping (example):
-        < 0.5 G -> minimal risk
-        0.5 - 2 G -> moderate
-        >2 G -> higher risk
-    """
     if avg_acceleration < 0.5:
-        score = avg_acceleration * 20      # scale 0-10
+        score = avg_acceleration * 20      # scale 0–10
     elif avg_acceleration < 2.0:
-        score = 10 + (avg_acceleration - 0.5) * 20  # scale 10-40
+        score = 10 + (avg_acceleration - 0.5) * 20  # scale 10–40
     else:
-        score = 40 + (avg_acceleration - 2.0) * 20  # scale 40-100
+        score = 40 + (avg_acceleration - 2.0) * 20  # scale 40–100
 
-    return clamp(score)  # clamp 0-100
+    return clamp(score)
 
 
-# 
+# ------------------------------
 # Gyroscope Risk Score
-# 
+# ------------------------------
 def gyro_risk_score(avg_gyroscope):
     if avg_gyroscope < 100:
         score = avg_gyroscope * 0.1
@@ -351,21 +378,21 @@ def gyro_risk_score(avg_gyroscope):
     return clamp(score)
 
 
-# 
-# Final Total Risk Score
-# 
-def total_risk_score(emg_score, temp_score, accel_score, gyro_score):
+# ------------------------------
+# Final Total Risk Score (UPDATED)
+# ------------------------------
+def total_risk_score(emg_combined_score, temp_score, accel_score, gyro_score):
     return clamp(
-        0.4 * emg_score +
-        0.2 * temp_score +
-        0.2 * accel_score +
-        0.2 * gyro_score
+        0.45 * emg_combined_score +  # EMG now includes firing time
+        0.15 * temp_score +
+        0.2  * accel_score +
+        0.2  * gyro_score
     )
 
 
-# 
+# ------------------------------
 # Risk Label
-# 
+# ------------------------------
 def risk_label(score):
     if score < 30:
         return "LOW"
@@ -377,24 +404,27 @@ def risk_label(score):
 
 # ===============================
 # USE AFTER FEATURE CALCULATION
+# Requires: rms, temp_avg, avg_acceleration, avg_gyroscope
+#           emg_baseline, temp_baseline, avg_firing_time, firing_time_baseline
 # ===============================
-# Requires:
-# rms, temp_avg, avg_acceleration, avg_gyroscope
-# emg_baseline, temp_baseline
-
-emg_score = emg_risk_score(rms, emg_baseline)
+emg_combined_score = combined_emg_risk_score(
+    rms,
+    emg_baseline,
+    np.mean(muscle_firing_times),
+    firing_time_baseline
+)
 temp_score = temperature_risk_score(temp_avg, temp_baseline)
 accel_score = accel_risk_score(avg_acceleration)
 gyro_score = gyro_risk_score(avg_gyroscope)
 
 final_risk = total_risk_score(
-    emg_score,
+    emg_combined_score,
     temp_score,
     accel_score,
     gyro_score
 )
 
-print(f"EMG Risk: {emg_score:.1f}")
+print(f"EMG (RMS + Firing) Risk: {emg_combined_score:.1f}")
 print(f"Temp Risk: {temp_score:.1f}")
 print(f"Accel Risk: {accel_score:.1f}")
 print(f"Gyro Risk: {gyro_score:.1f}")

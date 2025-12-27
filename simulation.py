@@ -222,6 +222,27 @@ while True:
             firing_time_baseline = np.mean(muscle_firing_times)
             print(firing_time_baseline)
             break
+
+def muscle_firing_values_function():
+    with open('muscle_firing_times_values.csv', mode='w', newline='') as file:
+        writer = csv.writer(file)
+        writer.writerow(["muscle_firing"])
+    try:
+        start_time = time.time()
+        while True:
+            firing_values = calc_muscle_firing()
+            current_time = time.time()
+            if current_time - start_time >= 1.0:  # Run for 60 seconds
+                muscle_firing_values = np.mean(firing_values)
+                with open('muscle_firing_times_values.csv', mode='a', newline='') as file:
+                    writer = csv.writer(file)
+                    writer.writerow([muscle_firing_values])
+                start_time = current_time
+    except KeyboardInterrupt:
+    #with open('muscle_firing_times_values.csv', 'w', newline='') as file:
+        print("good job")
+
+third_line_count = 0
 try:
     while True:
         values = generate_fake_data()
@@ -247,6 +268,7 @@ try:
             with open('emg_temp_features.csv', mode='a', newline='') as file:
                 writer = csv.writer(file)
                 writer.writerow([temp_avg, rms, peak, avg_acceleration, avg_gyroscope])
+                third_line_count += 1
                 file.flush()
                 os.fsync(file.fileno())
 
@@ -255,40 +277,20 @@ try:
             accel_third_buffer.clear()
             gyro_third_buffer.clear()
         time.sleep(1/1200)
+
+        if third_line_count >= loop_count:
+            muscle_firing_values_function()
+            continue
+
 except KeyboardInterrupt:
     print("finshed")
+
 
 mean_acceleration = np.mean(avg_acceleration) 
 mean_gyroscope = np.mean(avg_gyroscope)
 print(f"Mean Acceleration: {mean_acceleration}")
 print(f"Mean Gyroscope: {mean_gyroscope}")
 ####Calculate the real muscle firing scores in CSV####
-
-with open('muscle_firing_times_values.csv', mode='w', newline='') as file:
-    writer = csv.writer(file)
-    writer.writerow(["muscle_firing"])
-try:
-    while True:
-        values = generate_fake_data()
-        emg_value = values[1]
-        analysis_buffer.append(emg_value)
-        if len(analysis_buffer) > BUFFER_SIZE:
-            analysis_buffer.pop(0)
-        muscle_firing_values = calc_muscle_firing()
-        sixth_buffer.append(muscle_firing_values)
-        if len(sixth_buffer) > 50000:
-        #with open('muscle_firing_times_values.csv', 'a', encoding='utf-8') as file:
-            with open('muscle_firing_times_values.csv', mode='a', newline='') as file:
-                writer = csv.writer(file)
-                for x in muscle_firing_values:
-                    writer.writerow([float(x)])
-                #file.flush()
-                #os.fsync(file.fileno())
-            sixth_buffer.clear()
-except KeyboardInterrupt:
-    #with open('muscle_firing_times_values.csv', 'w', newline='') as file:
-        print("good job")
-
 #### Mini Score and Total Score Code ###
 
 # ------------------------------

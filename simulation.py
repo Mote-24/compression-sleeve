@@ -143,6 +143,14 @@ with open('emg_temp_features.csv', mode='w', newline='') as file:
         writer = csv.writer(file)
         writer.writerow(["temp_avg", "rms", "peak", "avg_acceleration", "avg_gyroscope"])
 
+# Ensure muscle firing values CSV exists with header (create once)
+with open('muscle_firing_times_values.csv', mode='w', newline='') as file:
+    writer = csv.writer(file)
+    writer.writerow(["muscle_firing"])
+
+# Timestamp to throttle muscle firing appends to once per second
+last_firing_append_time = 0.0
+
 second_line_count = 0
 try:
     while True:
@@ -224,23 +232,21 @@ while True:
             break
 
 def muscle_firing_values_function():
-    with open('muscle_firing_times_values.csv', mode='w', newline='') as file:
+    global last_firing_append_time
+    now = time.time()
+    # Only append at most once per second
+    if now - last_firing_append_time < 1.0:
+        return
+    firing_values = calc_muscle_firing()
+    last_firing_append_time = now
+    if not firing_values:
+        return
+    muscle_firing_values = np.mean(firing_values)
+    with open('muscle_firing_times_values.csv', mode='a', newline='') as file:
         writer = csv.writer(file)
-        writer.writerow(["muscle_firing"])
-    try:
-        start_time = time.time()
-        while True:
-            firing_values = calc_muscle_firing()
-            current_time = time.time()
-            if current_time - start_time >= 1.0:  # Run for 60 seconds
-                muscle_firing_values = np.mean(firing_values)
-                with open('muscle_firing_times_values.csv', mode='a', newline='') as file:
-                    writer = csv.writer(file)
-                    writer.writerow([muscle_firing_values])
-                start_time = current_time
-    except KeyboardInterrupt:
-    #with open('muscle_firing_times_values.csv', 'w', newline='') as file:
-        print("good job")
+        writer.writerow([muscle_firing_values])
+        file.flush()
+        os.fsync(file.fileno())
 
 third_line_count = 0
 try:
@@ -278,8 +284,10 @@ try:
             gyro_third_buffer.clear()
         time.sleep(1/1200)
 
+        # Attempt to append muscle firing average (function throttles to 1s)
+        muscle_firing_values_function()
+
         if third_line_count >= loop_count:
-            muscle_firing_values_function()
             continue
 
 except KeyboardInterrupt:
@@ -290,6 +298,8 @@ mean_acceleration = np.mean(avg_acceleration)
 mean_gyroscope = np.mean(avg_gyroscope)
 print(f"Mean Acceleration: {mean_acceleration}")
 print(f"Mean Gyroscope: {mean_gyroscope}")
+
+
 ####Calculate the real muscle firing scores in CSV####
 #### Mini Score and Total Score Code ###
 

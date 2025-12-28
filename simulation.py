@@ -32,7 +32,7 @@ sixth_buffer = []
 BUFFER_SIZE = 1200
 CSV_FILENAME = 'baseline_values.csv'
 IMU_FILE = 'imu_data_simulated.csv'
-loop_count = 2
+loop_count = 20
 
 # Create CSV file with header
 with open(CSV_FILENAME, mode='w', newline='') as file:

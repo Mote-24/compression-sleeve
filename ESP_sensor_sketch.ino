@@ -76,7 +76,7 @@ void loop() {
   sendSensorData();
   
   // Control data rate (adjust as needed)
-  delay(8);  // ~120 Hz sampling rate (1000ms / 8ms = 125 Hz)
+  delay(1);  // ~120 Hz sampling rate (1000ms / 8ms = 125 Hz)
 }
 
 // ===============================

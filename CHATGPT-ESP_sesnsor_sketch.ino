@@ -1,53 +1,39 @@
 #include <Arduino.h>
-#include <Wire.h>
-#include <ArduinoJson.h> // Install via Library Manager if not installed
 
-// Simulated data or replace with actual sensor reading
-float readTemp() { return 34.0 + random(-400, 400) / 100.0; }
-float readEMG()  { return random(-1000, 1000) / 1.0; }
-float readAccel() { return random(0, 800) / 100.0; }
-float readGyro()  { return random(0, 50000) / 100.0; }
-
-const int SAMPLE_RATE = 1200; // Hz
-const int DELAY_US = 1000000 / SAMPLE_RATE;
+// Define pin numbers if using sensors (example)
+const int tempPin = A0;    // example analog pin for temperature
+const int emgPin = A1;     // analog EMG input
+const int accelX = A2;     // example pins for accelerometer
+const int accelY = A3;
+const int accelZ = A4;
+const int gyroX = A5;
+const int gyroY = A6;
+const int gyroZ = A7;
 
 void setup() {
-  Serial.begin(115200);
-  while (!Serial); // Wait for Serial
-  randomSeed(analogRead(0));
+  Serial.begin(115200); // fast serial for USB
 }
 
 void loop() {
-  unsigned long startMicros = micros();
+  // Read sensors
+  float temp_c = analogRead(tempPin) * (50.0 / 1023.0);   // example scaling
+  float emg = analogRead(emgPin) * (1000.0 / 1023.0);      // scale to EMG units
+  float ax = analogRead(accelX) * 8.0 / 1023.0;
+  float ay = analogRead(accelY) * 8.0 / 1023.0;
+  float az = analogRead(accelZ) * 8.0 / 1023.0;
+  float gx = analogRead(gyroX) * 500.0 / 1023.0;
+  float gy = analogRead(gyroY) * 500.0 / 1023.0;
+  float gz = analogRead(gyroZ) * 500.0 / 1023.0;
 
-  // Read simulated sensors (replace with actual sensor code)
-  float temp_c = readTemp();
-  float emg    = readEMG();
-  float ax     = readAccel();
-  float ay     = readAccel();
-  float az     = readAccel();
-  float gx     = readGyro();
-  float gy     = readGyro();
-  float gz     = readGyro();
+  // Print CSV line
+  Serial.print(temp_c, 2); Serial.print(",");
+  Serial.print(emg, 2); Serial.print(",");
+  Serial.print(ax, 2); Serial.print(",");
+  Serial.print(ay, 2); Serial.print(",");
+  Serial.print(az, 2); Serial.print(",");
+  Serial.print(gx, 2); Serial.print(",");
+  Serial.print(gy, 2); Serial.print(",");
+  Serial.println(gz, 2);
 
-  // Create JSON object
-  StaticJsonDocument<256> doc;
-  doc["temp_c"] = temp_c;
-  doc["emg"]    = emg;
-  doc["ax"]     = ax;
-  doc["ay"]     = ay;
-  doc["az"]     = az;
-  doc["gx"]     = gx;
-  doc["gy"]     = gy;
-  doc["gz"]     = gz;
-
-  // Serialize JSON to Serial
-  serializeJson(doc, Serial);
-  Serial.println();
-
-  // Maintain 1200 Hz sample rate
-  unsigned long elapsed = micros() - startMicros;
-  if (elapsed < DELAY_US) {
-    delayMicroseconds(DELAY_US - elapsed);
-  }
+  delayMicroseconds(833); // ~1200 Hz
 }

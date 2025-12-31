@@ -1,39 +1,53 @@
 #include <Arduino.h>
 
-// Define pin numbers if using sensors (example)
-const int tempPin = A0;    // example analog pin for temperature
-const int emgPin = A1;     // analog EMG input
-const int accelX = A2;     // example pins for accelerometer
-const int accelY = A3;
-const int accelZ = A4;
-const int gyroX = A5;
-const int gyroY = A6;
-const int gyroZ = A7;
+// ===============================
+// Pin assignments
+// ===============================
+const int EMG_PIN = 34;     // Analog pin for EMG
+const int TEMP_PIN = 35;    // Analog pin for Temperature
+const int ACCEL_X_PIN = 32; // Analog pins for accelerometer
+const int ACCEL_Y_PIN = 33;
+const int ACCEL_Z_PIN = 25;
+const int GYRO_X_PIN = 26;  // Analog pins for gyroscope
+const int GYRO_Y_PIN = 27;
+const int GYRO_Z_PIN = 14;
+
+// ===============================
+// Constants
+// ===============================
+const int SAMPLING_RATE = 1200; // Hz
+const unsigned long SAMPLING_INTERVAL = 1000000 / SAMPLING_RATE; // microseconds
 
 void setup() {
-  Serial.begin(115200); // fast serial for USB
+  Serial.begin(115200); // USB serial
+  // Wait for Serial connection
+  while (!Serial) { delay(10); }
 }
 
 void loop() {
-  // Read sensors
-  float temp_c = analogRead(tempPin) * (50.0 / 1023.0);   // example scaling
-  float emg = analogRead(emgPin) * (1000.0 / 1023.0);      // scale to EMG units
-  float ax = analogRead(accelX) * 8.0 / 1023.0;
-  float ay = analogRead(accelY) * 8.0 / 1023.0;
-  float az = analogRead(accelZ) * 8.0 / 1023.0;
-  float gx = analogRead(gyroX) * 500.0 / 1023.0;
-  float gy = analogRead(gyroY) * 500.0 / 1023.0;
-  float gz = analogRead(gyroZ) * 500.0 / 1023.0;
+  static unsigned long last_sample_time = 0;
+  unsigned long current_time = micros();
+  if (current_time - last_sample_time >= SAMPLING_INTERVAL) {
+    last_sample_time = current_time;
 
-  // Print CSV line
-  Serial.print(temp_c, 2); Serial.print(",");
-  Serial.print(emg, 2); Serial.print(",");
-  Serial.print(ax, 2); Serial.print(",");
-  Serial.print(ay, 2); Serial.print(",");
-  Serial.print(az, 2); Serial.print(",");
-  Serial.print(gx, 2); Serial.print(",");
-  Serial.print(gy, 2); Serial.print(",");
-  Serial.println(gz, 2);
+    // Read sensors
+    float emg = analogRead(EMG_PIN) * (3.3 / 4095.0) * 1000; // scale to uV
+    float temp = analogRead(TEMP_PIN) * (3.3 / 4095.0) * 100; // scale to Celsius approx
+    float ax = analogRead(ACCEL_X_PIN) * (8.0 / 4095.0);      // scale to 0–8g
+    float ay = analogRead(ACCEL_Y_PIN) * (8.0 / 4095.0);
+    float az = analogRead(ACCEL_Z_PIN) * (8.0 / 4095.0);
+    float gx = analogRead(GYRO_X_PIN) * (500.0 / 4095.0);     // deg/s
+    float gy = analogRead(GYRO_Y_PIN) * (500.0 / 4095.0);
+    float gz = analogRead(GYRO_Z_PIN) * (500.0 / 4095.0);
 
-  delayMicroseconds(833); // ~1200 Hz
+    // Print CSV line
+    Serial.print(temp); Serial.print(",");
+    Serial.print(emg); Serial.print(",");
+    Serial.print(ax); Serial.print(",");
+    Serial.print(ay); Serial.print(",");
+    Serial.print(az); Serial.print(",");
+    Serial.print(gx); Serial.print(",");
+    Serial.print(gy); Serial.print(",");
+    Serial.println(gz);
+  }
 }

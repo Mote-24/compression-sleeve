@@ -377,12 +377,20 @@ def temperature_risk_score(temp_avg, temp_baseline):
 # Accelerometer Risk Score
 # ------------------------------
 def accel_risk_score(avg_acceleration):
-    if avg_acceleration < 0.5:
-        score = avg_acceleration * 20      # scale 0–10
-    elif avg_acceleration < 2.0:
-        score = 10 + (avg_acceleration - 0.5) * 20  # scale 10–40
+    """
+    avg_acceleration: in Gs
+
+    Risk mapping:
+        < 2 G   -> low risk
+        2–4 G   -> moderate risk
+        > 4 G   -> high risk
+    """
+    if avg_acceleration < 2.0:
+        score = avg_acceleration * 5                 # 0–10
+    elif avg_acceleration < 4.0:
+        score = 10 + (avg_acceleration - 2.0) * 15   # 10–40
     else:
-        score = 40 + (avg_acceleration - 2.0) * 20  # scale 40–100
+        score = 40 + (avg_acceleration - 4.0) * 30   # 40–100+
 
     return clamp(score)
 

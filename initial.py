@@ -220,7 +220,7 @@ try:
             emg_buffer.clear()  # reset buffer
             temp_buffer.clear()  # reset buffer
         # Wait a short time to simulate serial data rate
-        time.sleep(1/1200)  # 1200 Hz
+        time.sleep(1/1000)  # 1200 Hz
     
         if line_count >= loop_count:
             break  # Exit loop after collecting enough data
@@ -299,7 +299,7 @@ try:
             third_buffer.clear()
             accel_second_buffer.clear()
             gyro_second_buffer.clear()
-        time.sleep(1/1200)  # 1200 Hz
+        time.sleep(1/1000)  # 1200 Hz
 
         if second_line_count >= loop_count:
             break
@@ -391,7 +391,7 @@ try:
             fifth_buffer.clear()
             accel_third_buffer.clear()
             gyro_third_buffer.clear()
-        time.sleep(1/1200)
+        time.sleep(1/1000)
 
         # Attempt to append muscle firing average (function throttles to 1s)
         muscle_firing_values_function()

@@ -328,8 +328,8 @@ def clamp(x, low=0, high=100):
 # ------------------------------
 # EMG Risk Score (RMS only)
 # ------------------------------
-def emg_risk_score(rms_data, emg_baseline):
-    ratio = rms_data / emg_baseline
+def emg_risk_score(mean_rms, emg_baseline):
+    ratio = mean_rms / emg_baseline
 
     if ratio <= 1.0:
         score = 10 * ratio
@@ -364,8 +364,8 @@ def firing_time_risk_score(avg_firing_time, firing_time_baseline):
 # ------------------------------
 # Combined EMG Risk Score (RMS + Firing)
 # ------------------------------
-def combined_emg_risk_score(rms_data, emg_baseline, avg_firing_time, firing_time_baseline):
-    rms_score = emg_risk_score(rms_data, emg_baseline)
+def combined_emg_risk_score(mean_rms, emg_baseline, avg_firing_time, firing_time_baseline):
+    rms_score = emg_risk_score(mean_rms, emg_baseline)
     firing_score = firing_time_risk_score(avg_firing_time, firing_time_baseline)
 
     # Weighted combination (60% RMS, 40% firing time)
@@ -447,7 +447,7 @@ def risk_label(score):
 #           emg_baseline, temp_baseline, avg_firing_time, firing_time_baseline
 # ===============================
 emg_combined_score = combined_emg_risk_score(
-    rms_data,
+    mean_rms,
     emg_baseline,
     np.mean(muscle_firing_times),
     firing_time_baseline

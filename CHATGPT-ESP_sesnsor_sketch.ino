@@ -1,59 +1,53 @@
+#include <Arduino.h>
 #include <Wire.h>
-#include <MPU6050.h>
-#include <ArduinoJson.h>
+#include <ArduinoJson.h> // Install via Library Manager if not installed
 
-#define EMG_PIN 35
-#define SDA_PIN 21
-#define SCL_PIN 22
-#define TEMP_ADDR 0x48
+// Simulated data or replace with actual sensor reading
+float readTemp() { return 34.0 + random(-400, 400) / 100.0; }
+float readEMG()  { return random(-1000, 1000) / 1.0; }
+float readAccel() { return random(0, 800) / 100.0; }
+float readGyro()  { return random(0, 50000) / 100.0; }
 
-MPU6050 mpu;
-
-float readTemperature() {
-  Wire.beginTransmission(TEMP_ADDR);
-  Wire.write(0x00);
-  Wire.endTransmission();
-  Wire.requestFrom(TEMP_ADDR, 2);
-
-  if (Wire.available() == 2) {
-    int msb = Wire.read();
-    int lsb = Wire.read();
-    return msb + (lsb >> 4) * 0.0625;
-  }
-  return 0;
-}
+const int SAMPLE_RATE = 1200; // Hz
+const int DELAY_US = 1000000 / SAMPLE_RATE;
 
 void setup() {
   Serial.begin(115200);
-  Wire.begin(SDA_PIN, SCL_PIN);
-  delay(1000);
-
-  mpu.begin(MPU6050_SCALE_2000DPS, MPU6050_RANGE_16G);
-  mpu.calibrateGyro();
-  mpu.setThreshold(3);
+  while (!Serial); // Wait for Serial
+  randomSeed(analogRead(0));
 }
 
 void loop() {
+  unsigned long startMicros = micros();
+
+  // Read simulated sensors (replace with actual sensor code)
+  float temp_c = readTemp();
+  float emg    = readEMG();
+  float ax     = readAccel();
+  float ay     = readAccel();
+  float az     = readAccel();
+  float gx     = readGyro();
+  float gy     = readGyro();
+  float gz     = readGyro();
+
+  // Create JSON object
   StaticJsonDocument<256> doc;
+  doc["temp_c"] = temp_c;
+  doc["emg"]    = emg;
+  doc["ax"]     = ax;
+  doc["ay"]     = ay;
+  doc["az"]     = az;
+  doc["gx"]     = gx;
+  doc["gy"]     = gy;
+  doc["gz"]     = gz;
 
-  // EMG (centered)
-  int emg = analogRead(EMG_PIN) - 2048;
-
-  // IMU normalized units
-  Vector accel = mpu.readNormalizeAccel(); // g
-  Vector gyro  = mpu.readNormalizeGyro();  // deg/s
-
-  doc["emg"] = emg;
-  doc["ax"] = accel.XAxis;
-  doc["ay"] = accel.YAxis;
-  doc["az"] = accel.ZAxis;
-  doc["gx"] = gyro.XAxis;
-  doc["gy"] = gyro.YAxis;
-  doc["gz"] = gyro.ZAxis;
-  doc["temp_c"] = readTemperature();
-
+  // Serialize JSON to Serial
   serializeJson(doc, Serial);
   Serial.println();
 
-  delay(1); // ~1000 Hz
+  // Maintain 1200 Hz sample rate
+  unsigned long elapsed = micros() - startMicros;
+  if (elapsed < DELAY_US) {
+    delayMicroseconds(DELAY_US - elapsed);
+  }
 }

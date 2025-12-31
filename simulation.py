@@ -32,7 +32,7 @@ sixth_buffer = []
 BUFFER_SIZE = 1200
 CSV_FILENAME = 'baseline_values.csv'
 IMU_FILE = 'imu_data_simulated.csv'
-loop_count = 20
+loop_count = 2
 
 # Create CSV file with header
 with open(CSV_FILENAME, mode='w', newline='') as file:
@@ -293,12 +293,27 @@ try:
 except KeyboardInterrupt:
     print("finshed")
 
+with open('emg_temp_features.csv', mode='r') as file:
+    reader = csv.reader(file)
+    next(reader)  # Skip header
+    avg_acceleration = []
+    avg_gyroscope = []
+    avg_temp = []
+    rms_data = []
+    for row in reader:
+        avg_acceleration.append(float(row[3]))
+        avg_gyroscope.append(float(row[4]))
+        avg_temp.append(float(row[0]))
+        rms_data.append(float(row[1]))
 
 mean_acceleration = np.mean(avg_acceleration) 
 mean_gyroscope = np.mean(avg_gyroscope)
+mean_temp = np.mean(avg_temp)
+mean_rms = np.mean(rms_values)
 print(f"Mean Acceleration: {mean_acceleration}")
 print(f"Mean Gyroscope: {mean_gyroscope}")
-
+print(f"Mean Temperature: {mean_temp}")
+print(f"Mean RMS: {mean_rms}")
 
 ####Calculate the real muscle firing scores in CSV####
 #### Mini Score and Total Score Code ###
@@ -313,8 +328,8 @@ def clamp(x, low=0, high=100):
 # ------------------------------
 # EMG Risk Score (RMS only)
 # ------------------------------
-def emg_risk_score(rms, emg_baseline):
-    ratio = rms / emg_baseline
+def emg_risk_score(rms_data, emg_baseline):
+    ratio = rms_data / emg_baseline
 
     if ratio <= 1.0:
         score = 10 * ratio
@@ -349,8 +364,8 @@ def firing_time_risk_score(avg_firing_time, firing_time_baseline):
 # ------------------------------
 # Combined EMG Risk Score (RMS + Firing)
 # ------------------------------
-def combined_emg_risk_score(rms, emg_baseline, avg_firing_time, firing_time_baseline):
-    rms_score = emg_risk_score(rms, emg_baseline)
+def combined_emg_risk_score(rms_data, emg_baseline, avg_firing_time, firing_time_baseline):
+    rms_score = emg_risk_score(rms_data, emg_baseline)
     firing_score = firing_time_risk_score(avg_firing_time, firing_time_baseline)
 
     # Weighted combination (60% RMS, 40% firing time)
@@ -360,8 +375,8 @@ def combined_emg_risk_score(rms, emg_baseline, avg_firing_time, firing_time_base
 # ------------------------------
 # Temperature Risk Score
 # ------------------------------
-def temperature_risk_score(temp_avg, temp_baseline):
-    delta = temp_avg - temp_baseline
+def temperature_risk_score(mean_avg, temp_baseline):
+    delta = mean_avg - temp_baseline
 
     if delta <= 0.5:
         score = delta * 10
@@ -376,35 +391,28 @@ def temperature_risk_score(temp_avg, temp_baseline):
 # ------------------------------
 # Accelerometer Risk Score
 # ------------------------------
-def accel_risk_score(avg_acceleration):
-    """
-    avg_acceleration: in Gs
-
-    Risk mapping:
-        < 2 G   -> low risk
-        2–4 G   -> moderate risk
-        > 4 G   -> high risk
-    """
-    if avg_acceleration < 2.0:
-        score = avg_acceleration * 5                 # 0–10
-    elif avg_acceleration < 4.0:
-        score = 10 + (avg_acceleration - 2.0) * 15   # 10–40
+def accel_risk_score(mean_acceleration):
+    print(mean_acceleration)
+    if mean_acceleration < 2.0:
+        score = mean_acceleration * 5      # scale 0–10
+    elif mean_acceleration < 4.0:
+        score = 10 + (mean_acceleration - 2.0) * 15  # scale 10–40
     else:
-        score = 40 + (avg_acceleration - 4.0) * 30   # 40–100+
+        score = 40 + (mean_acceleration - 4.0) * 30  # scale 40–100
 
     return clamp(score)
-
+    
 
 # ------------------------------
 # Gyroscope Risk Score
 # ------------------------------
-def gyro_risk_score(avg_gyroscope):
-    if avg_gyroscope < 100:
-        score = avg_gyroscope * 0.1
-    elif avg_gyroscope < 500:
-        score = 10 + (avg_gyroscope - 100) * 0.1
+def gyro_risk_score(mean_gyroscope):
+    if mean_gyroscope < 250:
+        score = mean_gyroscope * 0.04
+    elif mean_gyroscope < 500:
+        score = 10 + (mean_gyroscope - 250) * 0.08
     else:
-        score = 50 + (avg_gyroscope - 500) * 0.05
+        score = 30 + (mean_gyroscope - 500) * 0.07
 
     return clamp(score)
 
@@ -439,14 +447,14 @@ def risk_label(score):
 #           emg_baseline, temp_baseline, avg_firing_time, firing_time_baseline
 # ===============================
 emg_combined_score = combined_emg_risk_score(
-    rms,
+    rms_data,
     emg_baseline,
     np.mean(muscle_firing_times),
     firing_time_baseline
 )
 temp_score = temperature_risk_score(temp_avg, temp_baseline)
-accel_score = accel_risk_score(avg_acceleration)
-gyro_score = gyro_risk_score(avg_gyroscope)
+accel_score = accel_risk_score(mean_acceleration)
+gyro_score = gyro_risk_score(mean_gyroscope)
 
 final_risk = total_risk_score(
     emg_combined_score,

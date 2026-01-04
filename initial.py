@@ -16,7 +16,7 @@ import json
 # 2. Configuration
 # ===============================
 # ESP32 Serial Configuration
-ESP32_PORT = 'COM3'  # Change this to your ESP32's COM port
+ESP32_PORT = 'COM11'  # Change this to your ESP32's COM port
 ESP32_BAUDRATE = 115200
 TIMEOUT = 1  # seconds
 
@@ -62,10 +62,10 @@ gyro_third_buffer = []
 fourth_buffer = []
 fifth_buffer = []
 sixth_buffer = []
-BUFFER_SIZE = 1200
+BUFFER_SIZE = 300 # Number of samples to collect before processing
 CSV_FILENAME = 'baseline_values.csv'
 IMU_FILE = 'imu_data_simulated.csv'
-loop_count = 20
+loop_count = 5
 
 # Create CSV file with header
 with open(CSV_FILENAME, mode='w', newline='') as file:
@@ -154,8 +154,8 @@ def calculate_features(buffer):
 def calculate_temperature_features(buffer):
     data = np.array(buffer)
     temp_avg = np.mean(data)
-    temp_std = np.std(data)
-    return temp_avg, temp_std
+    #temp_std = np.std(data)
+    return temp_avg
 
 def calculate_accel_features(buffer):
     data = np.array(buffer)
@@ -185,7 +185,8 @@ try:
     while True:
         # Simulate reading from serial
         values = read_from_esp32(ser)
-
+        if values is None or len(values) != 8:
+            continue
         temp_c = values[0]
         temp_buffer.append(temp_c)
 
@@ -220,7 +221,7 @@ try:
             emg_buffer.clear()  # reset buffer
             temp_buffer.clear()  # reset buffer
         # Wait a short time to simulate serial data rate
-        time.sleep(1/1000)  # 1200 Hz
+        #time.sleep(1/1200)  # 1200 Hz
     
         if line_count >= loop_count:
             break  # Exit loop after collecting enough data
@@ -264,6 +265,8 @@ second_line_count = 0
 try:
     while True:
         values = read_from_esp32(ser)
+        if values is None or len(values) != 8:
+            continue
         emg_value = values[1]
         temp_c = values[0]
 
@@ -290,7 +293,7 @@ try:
             avg_gyroscope = np.sqrt(gyro_avg[0]**2 + gyro_avg[1]**2 + gyro_avg[2]**2)
             with open('emg_temp_features.csv', mode='a', newline='') as file:
                 writer = csv.writer(file)
-                writer.writerow([temp_avg, rms, peak, avg_acceleration, avg_gyroscope])
+                writer.writerow([float(temp_avg), float(rms), float(peak), float(avg_acceleration), float(avg_gyroscope)])
                 second_line_count += 1
                 file.flush()
                 os.fsync(file.fileno())  # flush OS buffer
@@ -299,7 +302,7 @@ try:
             third_buffer.clear()
             accel_second_buffer.clear()
             gyro_second_buffer.clear()
-        time.sleep(1/1000)  # 1200 Hz
+        #time.sleep(1/1200)  # 1200 Hz
 
         if second_line_count >= loop_count:
             break
@@ -361,7 +364,8 @@ third_line_count = 0
 try:
     while True:
         values = read_from_esp32(ser)
-
+        if values is None or len(values) != 8:
+            continue
         emg_value = values[1]
         temp_c = values[0]
         ax, ay, az = values[2:5]
@@ -391,7 +395,7 @@ try:
             fifth_buffer.clear()
             accel_third_buffer.clear()
             gyro_third_buffer.clear()
-        time.sleep(1/1000)
+        #time.sleep(1/1200)
 
         # Attempt to append muscle firing average (function throttles to 1s)
         muscle_firing_values_function()

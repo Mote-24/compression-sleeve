@@ -1,53 +1,100 @@
 #include <Arduino.h>
+#include <Wire.h>
+#include <Adafruit_TMP117.h>
+#include <MPU6050.h>
 
 // ===============================
-// Pin assignments
+// Pin Definitions
 // ===============================
-const int EMG_PIN = 34;     // Analog pin for EMG
-const int TEMP_PIN = 35;    // Analog pin for Temperature
-const int ACCEL_X_PIN = 32; // Analog pins for accelerometer
-const int ACCEL_Y_PIN = 33;
-const int ACCEL_Z_PIN = 25;
-const int GYRO_X_PIN = 26;  // Analog pins for gyroscope
-const int GYRO_Y_PIN = 27;
-const int GYRO_Z_PIN = 14;
+const int EMG_PIN = 34;   // Analog EMG input (ADC)
 
 // ===============================
-// Constants
+// Sensor Objects
 // ===============================
-const int SAMPLING_RATE = 1200; // Hz
-const unsigned long SAMPLING_INTERVAL = 1000000 / SAMPLING_RATE; // microseconds
+Adafruit_TMP117 tmp117;
+MPU6050 imu;
 
+// ===============================
+// Sampling Configuration
+// ===============================
+const int SAMPLING_RATE = 1200;                     // Hz
+const unsigned long SAMPLING_INTERVAL = 1000000UL / SAMPLING_RATE;
+
+// ===============================
+// Setup
+// ===============================
 void setup() {
-  Serial.begin(115200); // USB serial
-  // Wait for Serial connection
-  while (!Serial) { delay(10); }
+  Serial.begin(115200);
+  Wire.begin();
+
+  // Configure ADC for full 0–3.3V range (CRITICAL for EMG)
+  analogSetAttenuation(ADC_11db);
+
+  // Initialize TMP117 temperature sensor
+  if (!tmp117.begin()) {
+    Serial.println("ERROR: TMP117 not detected");
+    while (1);
+  }
+
+  // Initialize MPU6050 IMU
+  imu.initialize();
+  if (!imu.testConnection()) {
+    Serial.println("ERROR: MPU6050 not detected");
+    while (1);
+  }
+
+  Serial.println("All sensors initialized successfully");
 }
 
+// ===============================
+// Main Loop
+// ===============================
 void loop() {
   static unsigned long last_sample_time = 0;
-  unsigned long current_time = micros();
-  if (current_time - last_sample_time >= SAMPLING_INTERVAL) {
-    last_sample_time = current_time;
+  unsigned long now = micros();
 
-    // Read sensors
-    float emg = analogRead(EMG_PIN) * (3.3 / 4095.0) * 1000; // scale to uV
-    float temp = analogRead(TEMP_PIN) * (3.3 / 4095.0) * 100; // scale to Celsius approx
-    float ax = analogRead(ACCEL_X_PIN) * (8.0 / 4095.0);      // scale to 0–8g
-    float ay = analogRead(ACCEL_Y_PIN) * (8.0 / 4095.0);
-    float az = analogRead(ACCEL_Z_PIN) * (8.0 / 4095.0);
-    float gx = analogRead(GYRO_X_PIN) * (500.0 / 4095.0);     // deg/s
-    float gy = analogRead(GYRO_Y_PIN) * (500.0 / 4095.0);
-    float gz = analogRead(GYRO_Z_PIN) * (500.0 / 4095.0);
+  // Enforce precise sampling rate
+  if (now - last_sample_time >= SAMPLING_INTERVAL) {
+    last_sample_time = now;
 
-    // Print CSV line
-    Serial.print(temp); Serial.print(",");
-    Serial.print(emg); Serial.print(",");
-    Serial.print(ax); Serial.print(",");
-    Serial.print(ay); Serial.print(",");
-    Serial.print(az); Serial.print(",");
-    Serial.print(gx); Serial.print(",");
-    Serial.print(gy); Serial.print(",");
-    Serial.println(gz);
+    // ===============================
+    // EMG (Analog)
+    // ===============================
+    float emg = analogRead(EMG_PIN) * (3.3f / 4095.0f) * 1000.0f; // approx µV
+
+    // ===============================
+    // Temperature (TMP117 - Digital)
+    // ===============================
+    float tempC = tmp117.readTemperature(); // °C
+
+    // ===============================
+    // IMU (MPU6050 - Digital)
+    // ===============================
+    int16_t ax_raw, ay_raw, az_raw;
+    int16_t gx_raw, gy_raw, gz_raw;
+
+    imu.getMotion6(&ax_raw, &ay_raw, &az_raw,
+                   &gx_raw, &gy_raw, &gz_raw);
+
+    // Convert to physical units (datasheet-based)
+    float ax = ax_raw / 16384.0f;   // g (±2g range)
+    float ay = ay_raw / 16384.0f;
+    float az = az_raw / 16384.0f;
+
+    float gx = gx_raw / 131.0f;     // deg/s (±250 dps range)
+    float gy = gy_raw / 131.0f;
+    float gz = gz_raw / 131.0f;
+
+    // ===============================
+    // CSV Output (Python-friendly)
+    // ===============================
+    Serial.print(tempC, 3); Serial.print(",");
+    Serial.print(emg, 2);   Serial.print(",");
+    Serial.print(ax, 4);    Serial.print(",");
+    Serial.print(ay, 4);    Serial.print(",");
+    Serial.print(az, 4);    Serial.print(",");
+    Serial.print(gx, 3);    Serial.print(",");
+    Serial.print(gy, 3);    Serial.print(",");
+    Serial.println(gz, 3);
   }
 }

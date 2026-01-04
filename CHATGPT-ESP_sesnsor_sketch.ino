@@ -17,7 +17,7 @@ MPU6050 imu;
 // ===============================
 // Sampling Configuration
 // ===============================
-const int SAMPLING_RATE = 1200;                     // Hz
+const int SAMPLING_RATE = 300;                     // Hz
 const unsigned long SAMPLING_INTERVAL = 1000000UL / SAMPLING_RATE;
 
 // ===============================
@@ -65,7 +65,9 @@ void loop() {
     // ===============================
     // Temperature (TMP117 - Digital)
     // ===============================
-    float tempC = tmp117.readTemperature(); // °C
+    sensors_event_t tempEvent;
+    tmp117.getEvent(&tempEvent);
+    float tempC = tempEvent.temperature;
 
     // ===============================
     // IMU (MPU6050 - Digital)
@@ -86,15 +88,18 @@ void loop() {
     float gz = gz_raw / 131.0f;
 
     // ===============================
-    // CSV Output (Python-friendly)
+    // JSON Output (Python-friendly)
     // ===============================
-    Serial.print(tempC, 3); Serial.print(",");
-    Serial.print(emg, 2);   Serial.print(",");
-    Serial.print(ax, 4);    Serial.print(",");
-    Serial.print(ay, 4);    Serial.print(",");
-    Serial.print(az, 4);    Serial.print(",");
-    Serial.print(gx, 3);    Serial.print(",");
-    Serial.print(gy, 3);    Serial.print(",");
-    Serial.println(gz, 3);
+    Serial.print("{");
+    Serial.print("\"temp_c\":"); Serial.print(tempC); Serial.print(",");
+    Serial.print("\"emg\":"); Serial.print(emg); Serial.print(",");
+    Serial.print("\"ax\":"); Serial.print(ax); Serial.print(",");
+    Serial.print("\"ay\":"); Serial.print(ay); Serial.print(",");
+    Serial.print("\"az\":"); Serial.print(az); Serial.print(",");
+    Serial.print("\"gx\":"); Serial.print(gx); Serial.print(",");
+    Serial.print("\"gy\":"); Serial.print(gy); Serial.print(",");
+    Serial.print("\"gz\":"); Serial.print(gz);
+    Serial.println("}");
+
   }
 }

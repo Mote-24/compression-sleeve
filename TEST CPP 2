@@ -1,0 +1,127 @@
+#include <Arduino.h>
+#include <Wire.h>
+#include <Adafruit_TMP117.h>
+#include <MPU6050.h>
+
+// ===============================
+// Pin Definitions
+// ===============================
+const int EMG_PIN = 34;
+
+// ===============================
+// Sensor Objects
+// ===============================
+Adafruit_TMP117 tmp117;
+MPU6050 imu;
+
+// ===============================
+// Sampling Configuration
+// ===============================
+const int SAMPLING_RATE = 300;                     
+const unsigned long SAMPLING_INTERVAL = 1000000UL / SAMPLING_RATE;
+
+// ===============================
+// EMG Filtering Configuration
+// ===============================
+float emg_baseline = 0.0f;
+float emg_envelope = 0.0f;
+const float BASELINE_ALPHA = 0.001f;   // slow DC removal
+const float ENVELOPE_ALPHA = 0.15f;    // EMG envelope LPF
+
+// ===============================
+// Read & condition EMG
+// ===============================
+float read_emg() {
+  // Raw ADC → volts
+  float v = analogRead(EMG_PIN) * (3.3f / 4095.0f);
+
+  // Remove DC offset (high-pass behavior)
+  emg_baseline = (1.0f - BASELINE_ALPHA) * emg_baseline + BASELINE_ALPHA * v;
+  float emg_ac = v - emg_baseline;
+
+  // Full-wave rectify
+  float rectified = fabs(emg_ac);
+
+  // Low-pass envelope
+  emg_envelope = (1.0f - ENVELOPE_ALPHA) * emg_envelope + ENVELOPE_ALPHA * rectified;
+
+  // Convert to µV-equivalent scale
+  float emg_uV = emg_envelope * 1000000.0f;
+
+  // Safety clamp
+  if (emg_uV < 0) emg_uV = 0;
+  if (emg_uV > 5000) emg_uV = 5000;
+
+  return emg_uV;
+}
+
+// ===============================
+// Setup
+// ===============================
+void setup() {
+  Serial.begin(115200);
+  Wire.begin();
+
+  analogSetAttenuation(ADC_11db);
+
+  if (!tmp117.begin()) {
+    while (1);
+  }
+
+  imu.initialize();
+  if (!imu.testConnection()) {
+    while (1);
+  }
+}
+
+// ===============================
+// Main Loop
+// ===============================
+void loop() {
+  static unsigned long last_sample_time = 0;
+  unsigned long now = micros();
+
+  if (now - last_sample_time >= SAMPLING_INTERVAL) {
+    last_sample_time = now;
+
+    // EMG
+    float emg = read_emg();
+
+    // Temperature
+    sensors_event_t tempEvent;
+    tmp117.getEvent(&tempEvent);
+    float tempC = tempEvent.temperature;
+
+    // IMU
+    int16_t ax_raw, ay_raw, az_raw;
+    int16_t gx_raw, gy_raw, gz_raw;
+    imu.getMotion6(&ax_raw, &ay_raw, &az_raw,
+                   &gx_raw, &gy_raw, &gz_raw);
+
+    float ax = ax_raw / 16384.0f;
+    float ay = ay_raw / 16384.0f;
+    float az = az_raw / 16384.0f;
+    float gx = gx_raw / 131.0f;
+    float gy = gy_raw / 131.0f;
+    float gz = gz_raw / 131.0f;
+
+    // Compact JSON output (stable for Python)
+    Serial.print("{\"t\":");
+    Serial.print(tempC, 2);
+    Serial.print(",\"e\":");
+    Serial.print(emg, 1);
+    Serial.print(",\"ax\":");
+    Serial.print(ax, 3);
+    Serial.print(",\"ay\":");
+    Serial.print(ay, 3);
+    Serial.print(",\"az\":");
+    Serial.print(az, 3);
+    Serial.print(",\"gx\":");
+    Serial.print(gx, 2);
+    Serial.print(",\"gy\":");
+    Serial.print(gy, 2);
+    Serial.print(",\"gz\":");
+    Serial.print(gz, 2);
+    Serial.println("}");
+  }
+}

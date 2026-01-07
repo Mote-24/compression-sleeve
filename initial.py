@@ -62,10 +62,10 @@ gyro_third_buffer = []
 fourth_buffer = []
 fifth_buffer = []
 sixth_buffer = []
-BUFFER_SIZE = 300 # Number of samples to collect before processing
+BUFFER_SIZE = 175/1.4 # Number of samples to collect before processing
 CSV_FILENAME = 'baseline_values.csv'
 IMU_FILE = 'imu_data_simulated.csv'
-loop_count = 5
+loop_count = 20
 
 # Create CSV file with header
 with open(CSV_FILENAME, mode='w', newline='') as file:
@@ -112,7 +112,6 @@ def read_from_esp32(ser):
     Returns a list: [temp_c, emg, ax, ay, az, gx, gy, gz] or None if error
     """
     try:
-        if ser.in_waiting > 0:
             line = ser.readline().decode('utf-8').strip()
             if line:
                 data = json.loads(line)
@@ -136,6 +135,7 @@ def read_from_esp32(ser):
                 
                 # Return values in the expected order
                 values = [temp_c, emg, ax, ay, az, gx, gy, gz]
+                #print(values)
                 return values
     except json.JSONDecodeError:
         print(f"Invalid JSON received: {line}")
@@ -201,28 +201,25 @@ try:
         gx, gy, gz = values[5:8]
         gyro_buffer.append([gx, gy, gz])
 
-        analysis_buffer.append(emg_values)     # for analysis
+        analysis_buffer.append(emg_values)
         if len(analysis_buffer) > BUFFER_SIZE:
             analysis_buffer.pop(0)      
 
-        if len(emg_buffer) >= BUFFER_SIZE:
-            rms, peak = calculate_features(emg_buffer)
-            #timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
-
-        if len(temp_buffer) >= BUFFER_SIZE:  # 5000 samples at 1000 Hz = 5 seconds
+        if len(temp_buffer) >= BUFFER_SIZE and len(emg_buffer) >= BUFFER_SIZE:  # 5000 samples at 1000 Hz = 5 seconds
             temp_avg = np.mean(temp_buffer)
-
+            rms, peak = calculate_features(emg_buffer)
             # Append to CSV
             with open(CSV_FILENAME, mode='a', newline='') as file:
                 writer = csv.writer(file)
                 writer.writerow([temp_avg, rms, peak])
                 line_count += 1
+                file.flush()
+                os.fsync(file.fileno())
             #analysis_buffer = emg_buffer.copy()  # store for later analysis
             emg_buffer.clear()  # reset buffer
             temp_buffer.clear()  # reset buffer
         # Wait a short time to simulate serial data rate
         #time.sleep(1/1200)  # 1200 Hz
-    
         if line_count >= loop_count:
             break  # Exit loop after collecting enough data
 except KeyboardInterrupt:
@@ -249,13 +246,13 @@ print(f"emg_baseline: {emg_baseline}")
 print(f"temp_baseline: {temp_baseline}")
 print(f"Threshold set at: {threshold}")
 
-with open('emg_temp_features.csv', mode='w', newline='') as file:
-        writer = csv.writer(file)
+with open('emg_temp_features.csv', mode='w', newline='') as file1:
+        writer = csv.writer(file1)
         writer.writerow(["temp_avg", "rms", "peak", "avg_acceleration", "avg_gyroscope"])
 
 # Ensure muscle firing values CSV exists with header (create once)
-with open('muscle_firing_times_values.csv', mode='w', newline='') as file:
-    writer = csv.writer(file)
+with open('muscle_firing_times_values.csv', mode='w', newline='') as file2:
+    writer = csv.writer(file2)
     writer.writerow(["muscle_firing"])
 
 # Timestamp to throttle muscle firing appends to once per second
@@ -291,12 +288,12 @@ try:
             gyro_avg = np.mean(np.array(gyro_second_buffer), axis=0)
             avg_acceleration = np.sqrt(accel_avg[0]**2 + accel_avg[1]**2 + accel_avg[2]**2)
             avg_gyroscope = np.sqrt(gyro_avg[0]**2 + gyro_avg[1]**2 + gyro_avg[2]**2)
-            with open('emg_temp_features.csv', mode='a', newline='') as file:
-                writer = csv.writer(file)
+            with open('emg_temp_features.csv', mode='a', newline='') as file1:
+                writer = csv.writer(file1)
                 writer.writerow([float(temp_avg), float(rms), float(peak), float(avg_acceleration), float(avg_gyroscope)])
                 second_line_count += 1
-                file.flush()
-                os.fsync(file.fileno())  # flush OS buffer
+                file1.flush()
+                os.fsync(file1.fileno())  # flush OS buffer
 
             second_buffer.clear()
             third_buffer.clear()
@@ -321,6 +318,7 @@ def calc_muscle_firing():
 # Group consecutive indices into single events
     muscle_firings = []
     if len(crossing_indices) > 0:
+        #print(crossing_indices)
         start = crossing_indices[0]
         for i in range(1, len(crossing_indices)):
             if crossing_indices[i] != crossing_indices[i-1] + 1:
@@ -330,7 +328,10 @@ def calc_muscle_firing():
 
 # Convert indices to time in seconds (assuming 1000 Hz sampling rate)
     global muscle_firing_times
-    muscle_firing_times = [idx / 1200 for idx in muscle_firings]
+    #print(f"muscle firing 333: {muscle_firings}")
+    muscle_firing_times = [idx / 300 for idx in muscle_firings]
+    #print(f"muscle_firing_times 334: {muscle_firing_times}")
+
     return muscle_firing_times
 
 calc_muscle_firing()
@@ -340,7 +341,7 @@ while True:
         dn = pd.read_csv('emg_temp_features.csv')
         if len(dn) >= loop_count and len(muscle_firing_times) > 0:
             firing_time_baseline = np.mean(muscle_firing_times)
-            print(firing_time_baseline)
+            print(f"Muscle Firing: {firing_time_baseline}")
             break
 
 def muscle_firing_values_function():
@@ -400,8 +401,8 @@ try:
         # Attempt to append muscle firing average (function throttles to 1s)
         muscle_firing_values_function()
 
-        if third_line_count >= loop_count:
-            continue
+        #if third_line_count >= loop_count:
+        #    continue
 
 except KeyboardInterrupt:
     print("finshed")
@@ -422,7 +423,7 @@ with open('emg_temp_features.csv', mode='r') as file:
 mean_acceleration = np.mean(avg_acceleration) 
 mean_gyroscope = np.mean(avg_gyroscope)
 mean_temp = np.mean(avg_temp)
-mean_rms = np.mean(rms_values)
+mean_rms = np.mean(rms_data)
 print(f"Mean Acceleration: {mean_acceleration}")
 print(f"Mean Gyroscope: {mean_gyroscope}")
 print(f"Mean Temperature: {mean_temp}")

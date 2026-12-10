@@ -22,10 +22,10 @@ learns your normal baseline can flag when you drift away from it, before you get
 | Sensor | Connection | What it measures |
 |---|---|---|
 | EMG sensor | ESP32 analog pin (GPIO35) | Electrical activity of the muscle |
-| MPU6050-class IMU | I²C (GPIO21 SDA / GPIO22 SCL) | Acceleration and rotation of the limb |
-| I²C temperature sensor | Shared I²C bus | Skin temperature over the muscle |
+| MPU6050 IMU | I²C (GPIO21 SDA / GPIO22 SCL) | Acceleration and rotation of the limb |
+| TMP117 temperature sensor | Shared I²C bus | Skin temperature over the muscle |
 
-The ESP32 (`CHATGPT-ESP_sesnsor_sketch.ino`) streams one JSON reading per sample at 115200 baud:
+The ESP32 (`firmware/sleeve_sensors/sleeve_sensors.ino`) streams one JSON reading per sample at 115200 baud:
 
 ```json
 {"emg": 512, "ax": 0.5, "ay": 0.2, "az": 9.8, "gx": 10, "gy": 5, "gz": 2, "temp_c": 34.5}
@@ -64,14 +64,22 @@ population average. The scores rise gently near normal and steeply once you're w
 
 **Total risk** = weighted sum, clamped to 0–100 → **LOW** (< 30), **MODERATE** (30–59), **HIGH** (≥ 60).
 
-## Files
+## Project layout
 
-| File | What it is |
-|---|---|
-| `initial.py` | Main program: reads the ESP32 over serial, calibrates, monitors and scores |
-| `simulation.py` | The same pipeline running on simulated sensor data, for testing without hardware |
-| `CHATGPT-ESP_sesnsor_sketch.ino` | ESP32 firmware: reads the sensors and streams JSON |
-| `TEST CPP`, `TEST CPP 2`, `TEST PYTHON` | Earlier test versions |
+```
+compression-sleeve/
+├── firmware/
+│   ├── sleeve_sensors/
+│   │   └── sleeve_sensors.ino      # ESP32 firmware: reads EMG, IMU and temperature, streams JSON
+│   └── experiments/
+│       ├── emg_smoothing_v1.ino    # moving-average EMG smoothing test
+│       └── emg_smoothing_v2.ino    # larger smoothing buffer (64 samples)
+└── python/
+    ├── risk_monitor.py             # main program: reads the ESP32, calibrates, monitors, scores
+    ├── risk_monitor_simulated.py   # same pipeline on simulated data, no hardware needed
+    └── experiments/
+        └── risk_monitor_v2.py      # alternate version with reworked muscle-firing detection
+```
 
 ## Run it
 
@@ -79,15 +87,15 @@ population average. The scores rise gently near normal and steeply once you're w
 pip install numpy pandas pyserial
 ```
 
-1. Flash `CHATGPT-ESP_sesnsor_sketch.ino` to the ESP32 with the Arduino IDE.
-2. Set `ESP32_PORT` at the top of `initial.py` (for example `COM11` on Windows or `/dev/ttyUSB0` on Linux).
+1. Open `firmware/sleeve_sensors/sleeve_sensors.ino` in the Arduino IDE, install the `Adafruit TMP117` and `MPU6050` libraries, and flash it to the ESP32.
+2. Set `ESP32_PORT` at the top of `python/risk_monitor.py` (for example `COM11` on Windows or `/dev/ttyUSB0` on Linux).
 3. Put on the sleeve, stay relaxed for calibration, then run:
    ```bash
-   python initial.py
+   python python/risk_monitor.py
    ```
    Press `Ctrl+C` to end the session and print the risk report.
 
-No hardware? Run `python simulation.py`.
+No hardware? Run `python python/risk_monitor_simulated.py`.
 
 ## Example output
 
